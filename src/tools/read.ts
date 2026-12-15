@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Config } from "../config.js";
-import { RESOURCES, apiPath, maskSecret, projectEvent, projectItems, projectObject } from "../k8s.js";
+import { RESOURCES, apiPath, maskSecret, projectItems, projectObject } from "../k8s.js";
 import type { Registry } from "../registry.js";
 import { errorMessage, formatCpu, formatMemory, json, text } from "../util.js";
 
@@ -68,28 +68,68 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
     {
       title: "列出 Kubernetes 资源",
       description:
-        "按资源类型列出对象，返回精简字段（name/status/ready/restarts/age 等），不是完整 JSON。省略 namespace 时查询所有命名空间。" +
+        "按资源类型列出对象，返回精简字段（name/status/ready/restarts/age 等）；resource=events 时按时间倒序。" +
+        "省略 resource 时列出集群支持的资源类型（含 CRD 的 group/version）。省略 namespace 时查询所有命名空间。" +
         "常用 resource：pods, deployments, statefulsets, daemonsets, services, ingresses, configmaps, secrets, nodes, jobs, cronjobs, persistentvolumeclaims, events。",
       inputSchema: {
-        resource: z.string().describe("资源类型复数名，如 pods / deployments"),
+        resource: z.string().optional().describe("资源类型复数名，如 pods / deployments；省略则列出支持的资源类型"),
         cluster: clusterParam,
         namespace: z.string().optional().describe("命名空间，省略表示所有命名空间"),
         labelSelector: z.string().optional().describe("标签选择器，如 app=nginx,tier=web"),
-        fieldSelector: z.string().optional().describe("字段选择器，如 spec.nodeName=node1"),
+        fieldSelector: z.string().optional().describe("字段选择器，如 spec.nodeName=node1；events 可传 involvedObject.name=xxx"),
+        kind: z.string().optional().describe("仅 resource=events：按涉及对象类型过滤，如 Pod / Deployment"),
         limit: z.number().int().min(1).max(500).optional().describe("返回条数上限，默认 50"),
         group: z.string().optional().describe("自定义资源的 API 组，如 argoproj.io"),
         version: z.string().optional().describe("自定义资源的版本，如 v1alpha1"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ resource, cluster, namespace, labelSelector, fieldSelector, limit, group, version }) => {
+    async ({ resource, cluster, namespace, labelSelector, fieldSelector, kind, limit, group, version }) => {
       try {
         const target = registry.resolve(cluster);
+
+        if (!resource) {
+          const prefix = `/k8s-api/${encodeURIComponent(target.cluster)}`;
+          const core = await target.client.api<any>(`${prefix}/api/v1`).catch(() => ({ resources: [] }));
+          const groups = await target.client.api<any>(`${prefix}/apis`).catch(() => ({ groups: [] }));
+          const builtin = (core.resources ?? [])
+            .filter((r: any) => !String(r.name).includes("/"))
+            .map((r: any) => ({
+              resource: r.name,
+              kind: r.kind,
+              group: "",
+              version: "v1",
+              namespaced: r.namespaced,
+            }));
+          const custom = (groups.groups ?? []).flatMap((groupItem: any) =>
+            (groupItem.versions ?? []).flatMap((versionItem: any) =>
+              (versionItem.resources ?? [])
+                .filter((r: any) => !String(r.name).includes("/"))
+                .map((r: any) => ({
+                  resource: r.name,
+                  kind: r.kind,
+                  group: groupItem.name,
+                  version: versionItem.version,
+                  namespaced: r.namespaced,
+                })),
+            ),
+          );
+          return json({ cluster: target.label, known: Object.keys(RESOURCES), builtin, custom });
+        }
+
         const path =
           apiPath(target.cluster, resource, { namespace, allNamespaces: !namespace, group, version }) +
           qs({ labelSelector, fieldSelector });
         const data = await target.client.api<any>(path);
-        const rawItems: any[] = data.items ?? [];
+        let rawItems: any[] = data.items ?? [];
+        if (resource === "events") {
+          if (kind) rawItems = rawItems.filter((item) => item.involvedObject?.kind === kind);
+          rawItems.sort((a, b) => {
+            const at = new Date(a.lastTimestamp ?? a.metadata?.creationTimestamp ?? 0).getTime();
+            const bt = new Date(b.lastTimestamp ?? b.metadata?.creationTimestamp ?? 0).getTime();
+            return bt - at;
+          });
+        }
         const max = limit ?? cfg.maxListItems;
         const items = projectItems(resource, rawItems.slice(0, max));
         return json({
@@ -186,50 +226,6 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
   );
 
   server.registerTool(
-    "k8s_list_events",
-    {
-      title: "查看事件",
-      description:
-        "列出事件，按时间倒序。排查对象异常时优先看这里。可按对象名过滤（如某个 Pod 或 Deployment）。",
-      inputSchema: {
-        namespace: z.string().optional().describe("命名空间，省略表示所有命名空间"),
-        cluster: clusterParam,
-        name: z.string().optional().describe("只看与该对象相关的事件"),
-        kind: z.string().optional().describe("对象类型，如 Pod / Deployment"),
-        limit: z.number().int().min(1).max(500).optional(),
-      },
-      annotations: { readOnlyHint: true },
-    },
-    async ({ namespace, cluster, name, kind, limit }) => {
-      try {
-        const target = registry.resolve(cluster);
-        const fieldSelector = name ? `involvedObject.name=${name}` : undefined;
-        const path =
-          apiPath(target.cluster, "events", { namespace, allNamespaces: !namespace }) +
-          qs({ fieldSelector });
-        const data = await target.client.api<any>(path);
-        let rawItems: any[] = data.items ?? [];
-        if (kind) rawItems = rawItems.filter((item) => item.involvedObject?.kind === kind);
-        rawItems.sort((a, b) => {
-          const at = new Date(a.lastTimestamp ?? a.metadata?.creationTimestamp ?? 0).getTime();
-          const bt = new Date(b.lastTimestamp ?? b.metadata?.creationTimestamp ?? 0).getTime();
-          return bt - at;
-        });
-        const max = limit ?? cfg.maxListItems;
-        return json({
-          cluster: target.label,
-          namespace: namespace ?? "(all)",
-          total: rawItems.length,
-          returned: Math.min(rawItems.length, max),
-          items: rawItems.slice(0, max).map(projectEvent),
-        });
-      } catch (error) {
-        return text(`查询事件失败：${errorMessage(error)}`);
-      }
-    },
-  );
-
-  server.registerTool(
     "k8s_top",
     {
       title: "查看资源用量",
@@ -269,47 +265,4 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
     },
   );
 
-  server.registerTool(
-    "k8s_api_resources",
-    {
-      title: "列出集群支持的资源类型",
-      description: "列出集群内置与自定义资源（含 CRD）的 API 组、版本、是否命名空间级，用于确认 resource 参数该怎么写。",
-      inputSchema: { cluster: clusterParam },
-      annotations: { readOnlyHint: true },
-    },
-    async ({ cluster }) => {
-      try {
-        const target = registry.resolve(cluster);
-        const prefix = `/k8s-api/${encodeURIComponent(target.cluster)}`;
-        const core = await target.client.api<any>(`${prefix}/api/v1`).catch(() => ({ resources: [] }));
-        const groups = await target.client.api<any>(`${prefix}/apis`).catch(() => ({ groups: [] }));
-
-        const builtin = (core.resources ?? [])
-          .filter((r: any) => !String(r.name).includes("/"))
-          .map((r: any) => ({
-            resource: r.name,
-            kind: r.kind,
-            group: "",
-            version: "v1",
-            namespaced: r.namespaced,
-          }));
-        const custom = (groups.groups ?? []).flatMap((group: any) =>
-          (group.versions ?? []).flatMap((version: any) =>
-            (version.resources ?? [])
-              .filter((r: any) => !String(r.name).includes("/"))
-              .map((r: any) => ({
-                resource: r.name,
-                kind: r.kind,
-                group: group.name,
-                version: version.version,
-                namespaced: r.namespaced,
-              })),
-          ),
-        );
-        return json({ cluster: target.label, known: Object.keys(RESOURCES), builtin, custom });
-      } catch (error) {
-        return text(`查询资源类型失败：${errorMessage(error)}`);
-      }
-    },
-  );
 }

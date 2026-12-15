@@ -147,12 +147,10 @@ npx -y @yuanwangshijie/kuboard-mcp doctor
 |---|---|
 | `k8s_list_clusters` | 列出已接入的 Kuboard 与集群 |
 | `k8s_list_namespaces` | 命名空间列表 |
-| `k8s_list_resources` | 按类型列资源，返回精简字段，省略 namespace 即全命名空间 |
+| `k8s_list_resources` | 按类型列资源，返回精简字段，省略 namespace 即全命名空间；`resource=events` 按时间倒序并支持 `kind` 过滤；省略 `resource` 列出支持的资源类型（含 CRD 的 group/version） |
 | `k8s_get_resource` | 单个对象完整 JSON（Secret 默认脱敏） |
 | `k8s_pod_logs` | 容器日志，支持 `previous` 取崩溃前日志 |
-| `k8s_list_events` | 事件，按时间倒序 |
 | `k8s_top` | 节点 / Pod 实时用量 |
-| `k8s_api_resources` | 集群支持的资源类型（含 CRD 的 group/version） |
 | `k8s_diagnose_pod` | 一次调用聚合：状态条件 + 事件 + 当前日志 + 崩溃前日志 |
 | `k8s_diagnose_workload` | 一次调用聚合：副本/条件 + Pod 列表 + 异常 Pod 事件 |
 

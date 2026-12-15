@@ -10,7 +10,7 @@ import { registerTools } from "./tools/index.js";
 const INSTRUCTIONS = [
   "本服务通过 Kuboard v3 的 /k8s-api 代理访问多个 Kubernetes 集群。",
   "cluster 参数可写「kuboard名/集群名」或直接写集群名；不确定时先调用 k8s_list_clusters。",
-  "排查顺序建议：k8s_list_namespaces → k8s_list_resources → k8s_diagnose_pod / k8s_diagnose_workload → k8s_list_events。",
+  "排查顺序建议：k8s_list_namespaces → k8s_list_resources → k8s_diagnose_pod / k8s_diagnose_workload → k8s_list_resources(resource=events)。",
   "写操作默认不存在；若存在，必须由用户在对话中明确同意后才可传 confirm=true。",
 ].join("\n");
 
