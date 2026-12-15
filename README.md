@@ -29,8 +29,8 @@
 ## 安装
 
 ```bash
-npx -y kuboard-mcp        # 免安装
-npm i -g kuboard-mcp      # 或全局安装
+npx -y @yuanwangshijie/kuboard-mcp        # 免安装
+npm i -g @yuanwangshijie/kuboard-mcp      # 或全局安装
 ```
 
 从源码运行（在仓库目录内）：
@@ -49,7 +49,7 @@ node dist/index.js doctor
   "mcpServers": {
     "kuboard": {
       "command": "npx",
-      "args": ["-y", "kuboard-mcp"],
+      "args": ["-y", "@yuanwangshijie/kuboard-mcp"],
       "env": {
         "KUBOARD_TEST_URL": "http://your-kuboard:8888",
         "KUBOARD_TEST_USERNAME": "readonly",
@@ -68,7 +68,7 @@ KUBOARD_TEST_URL=http://your-kuboard:8888 \
 KUBOARD_TEST_USERNAME=readonly \
 KUBOARD_TEST_PASSWORD=your-password \
 KUBOARD_TEST_CLUSTERS=k8s-test \
-npx -y kuboard-mcp doctor
+npx -y @yuanwangshijie/kuboard-mcp doctor
 ```
 
 依次验证：登录 → 命名空间 → default 命名空间 Pod → metrics 可用性。
