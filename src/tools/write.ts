@@ -6,6 +6,8 @@ import type { Registry } from "../registry.js";
 import { errorMessage, guardWrite, json, text } from "../util.js";
 
 const PATCH_HEADERS = { "content-type": "application/merge-patch+json" };
+// containers 是数组，strategic merge patch 按 name 合并，避免整体替换容器列表
+const STRATEGIC_PATCH_HEADERS = { "content-type": "application/strategic-merge-patch+json" };
 
 const clusterParam = z
   .string()
@@ -124,7 +126,7 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         const target = registry.resolve(cluster);
         await target.client.api(apiPath(target.cluster, kind, { namespace, name }), {
           method: "PATCH",
-          headers: PATCH_HEADERS,
+          headers: STRATEGIC_PATCH_HEADERS,
           body: JSON.stringify({
             spec: { template: { spec: { containers: [{ name: container, image }] } } },
           }),
