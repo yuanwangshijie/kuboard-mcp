@@ -22,23 +22,19 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
     {
       title: "调整工作负载副本数",
       description:
-        "修改 Deployment / StatefulSet 的副本数。写操作，必须显式传 confirm=true；执行前请先向用户说明将要变更的副本数。",
+        "修改 Deployment / StatefulSet 的副本数。写操作（可写模式自动允许）。执行前请先向用户说明将要变更的副本数。",
       inputSchema: {
         name: z.string().describe("工作负载名称"),
         replicas: z.number().int().min(0).max(1000).describe("目标副本数"),
         namespace: z.string().default("default"),
         kind: workloadKind.default("deployments"),
         cluster: clusterParam,
-        confirm: z.boolean().describe("确认为真实变更，必须为 true"),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ name, replicas, namespace, kind, cluster, confirm }) => {
+    async ({ name, replicas, namespace, kind, cluster }) => {
       try {
         guardWrite(cfg, "调整副本数");
-        if (confirm !== true) {
-          return text("已拒绝执行：confirm 必须为 true。请先向用户确认目标副本数。");
-        }
         const target = registry.resolve(cluster);
         const result = await target.client.api<any>(
           apiPath(target.cluster, kind, { namespace, name }),
@@ -67,22 +63,18 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
     {
       title: "滚动重启工作负载",
       description:
-        "通过更新 Pod 模板注解触发滚动重启（等价 kubectl rollout restart）。写操作，必须显式传 confirm=true。",
+        "通过更新 Pod 模板注解触发滚动重启（等价 kubectl rollout restart）。写操作（可写模式自动允许）。",
       inputSchema: {
         name: z.string().describe("工作负载名称"),
         namespace: z.string().default("default"),
         kind: workloadKind.default("deployments"),
         cluster: clusterParam,
-        confirm: z.boolean().describe("确认为真实变更，必须为 true"),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ name, namespace, kind, cluster, confirm }) => {
+    async ({ name, namespace, kind, cluster }) => {
       try {
         guardWrite(cfg, "重启工作负载");
-        if (confirm !== true) {
-          return text("已拒绝执行：confirm 必须为 true。请先向用户确认要重启的对象。");
-        }
         const target = registry.resolve(cluster);
         const restartedAt = new Date().toISOString();
         await target.client.api(apiPath(target.cluster, kind, { namespace, name }), {
@@ -104,7 +96,7 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
     {
       title: "更新容器镜像",
       description:
-        "修改工作负载中某个容器的镜像（常用于回滚/升级）。写操作，必须显式传 confirm=true。" +
+        "修改工作负载中某个容器的镜像（常用于回滚/升级）。写操作（可写模式自动允许）。" +
         "不确定容器名时先用 k8s_get_resource 查看 spec.containers。",
       inputSchema: {
         name: z.string().describe("工作负载名称"),
@@ -113,16 +105,12 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         namespace: z.string().default("default"),
         kind: workloadKind.default("deployments"),
         cluster: clusterParam,
-        confirm: z.boolean().describe("确认为真实变更，必须为 true"),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ name, container, image, namespace, kind, cluster, confirm }) => {
+    async ({ name, container, image, namespace, kind, cluster }) => {
       try {
         guardWrite(cfg, "更新镜像");
-        if (confirm !== true) {
-          return text("已拒绝执行：confirm 必须为 true。请先向用户确认镜像与容器。");
-        }
         const target = registry.resolve(cluster);
         await target.client.api(apiPath(target.cluster, kind, { namespace, name }), {
           method: "PATCH",

@@ -11,7 +11,7 @@ const INSTRUCTIONS = [
   "本服务通过 Kuboard v3 的 /k8s-api 代理访问多个 Kubernetes 集群。",
   "cluster 参数可写「kuboard名/集群名」或直接写集群名；不确定时先调用 k8s_list_clusters。",
   "排查顺序建议：k8s_list_namespaces → k8s_list_resources → k8s_diagnose_pod / k8s_diagnose_workload → k8s_list_resources(resource=events)。",
-  "写操作默认不存在；若存在，必须由用户在对话中明确同意后才可传 confirm=true。",
+  "权限只有两级：只读（默认，只注册只读工具，Secret 默认脱敏）与可写（MCP_ALLOW_WRITE=true，管理员级别，注册全部写工具并自动允许所有操作）。",
 ].join("\n");
 
 async function main(): Promise<void> {

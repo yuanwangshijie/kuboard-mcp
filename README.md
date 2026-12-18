@@ -10,7 +10,7 @@
 - **多实例多集群** —— `cluster` 传 `实例名/集群名` 精确路由，重名时直接报错而不是猜
 - **为 AI 设计** —— 列表返回精简字段而不是整份 JSON；`diagnose_pod` / `diagnose_workload` 一次调用聚合状态、事件、日志、崩溃前日志
 - **纯环境变量配置** —— 无需配置文件，密码里的 `@`、`|`、`;` 都能正常使用
-- **写操作双重闸门** —— 默认不注册，开启后每个调用仍需 `confirm=true`
+- **两级权限** —— 默认只读（只注册只读工具，Secret 默认脱敏）；`MCP_ALLOW_WRITE=true` 进入可写（管理员）模式，注册全部写工具并自动允许所有操作
 
 ## 为什么走 Kuboard 而不是直连 apiserver
 
@@ -154,7 +154,7 @@ npx -y @yuanwangshijie/kuboard-mcp doctor
 | `k8s_diagnose_pod` | 一次调用聚合：状态条件 + 事件 + 当前日志 + 崩溃前日志 |
 | `k8s_diagnose_workload` | 一次调用聚合：副本/条件 + Pod 列表 + 异常 Pod 事件 |
 
-写操作（`MCP_ALLOW_WRITE=true` 才注册，每个都要求 `confirm=true`）：
+写操作（`MCP_ALLOW_WRITE=true` 才注册，可写模式自动允许）：
 
 | 工具 | 用途 |
 |---|---|
@@ -167,7 +167,7 @@ npx -y @yuanwangshijie/kuboard-mcp doctor
 MCP 拿到的是你 Kuboard 账号的权限，`/k8s-api` 底层用的是 Kuboard 保存的集群凭证。所以：
 
 - 给 MCP 单独建一个**只读角色**的 Kuboard 账号，不要共用 admin
-- 写操作默认不注册；确需开启时配 `MCP_ALLOW_WRITE=true`，并明确告知使用者每个调用都会在对话里要求确认
+- 写操作默认不注册；确需开启时配 `MCP_ALLOW_WRITE=true`（管理员级别，所有写操作自动允许），请提醒使用者该模式下 AI 可直接调整副本数、重启工作负载、更新镜像
 - Secret 默认脱敏为 `<masked>`，除非显式设置 `MCP_ALLOW_SECRET_READ=true`
 
 ## 实现要点
