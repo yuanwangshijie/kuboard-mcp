@@ -43,10 +43,46 @@ export type ResourcePathOptions = {
   subresource?: string;
 };
 
+const RESOURCE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const GROUP_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
+const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+// 禁止路径段中出现路径穿越、查询/片段注入等字符
+function assertPathValue(label: string, value: string): void {
+  if (
+    !value ||
+    value === "." ||
+    value === ".." ||
+    value.includes("..") ||
+    /[/\\?#%\u0000-\u001f]/.test(value)
+  ) {
+    throw new Error(`非法的 ${label}：${value}`);
+  }
+}
+
+function assertResource(resource: string): void {
+  if (!RESOURCE_RE.test(resource) || resource.includes("..")) {
+    throw new Error(`非法的资源类型：${resource}`);
+  }
+}
+
+function assertGroup(group?: string): void {
+  if (group && !GROUP_RE.test(group)) throw new Error(`非法的 API 组：${group}`);
+}
+
+function assertVersion(version: string): void {
+  if (!VERSION_RE.test(version) || version.includes("..")) {
+    throw new Error(`非法的 API 版本：${version}`);
+  }
+}
+
 export function resolveResource(
   resource: string,
   overrides: { group?: string; version?: string } = {},
 ): GVR {
+  assertResource(resource);
+  assertGroup(overrides.group);
+  if (overrides.version) assertVersion(overrides.version);
   const built = RESOURCES[resource];
   if (!built && !overrides.version) {
     throw new Error(
@@ -61,17 +97,27 @@ export function resolveResource(
 }
 
 export function apiPath(cluster: string, resource: string, opts: ResourcePathOptions = {}): string {
+  assertPathValue("cluster", cluster);
   const gvr = resolveResource(resource, { group: opts.group, version: opts.version });
   const prefix = `/k8s-api/${encodeURIComponent(cluster)}`;
-  const root = gvr.group ? `${prefix}/apis/${gvr.group}/${gvr.version}` : `${prefix}/api/${gvr.version}`;
+  const root = gvr.group
+    ? `${prefix}/apis/${encodeURIComponent(gvr.group)}/${encodeURIComponent(gvr.version)}`
+    : `${prefix}/api/${encodeURIComponent(gvr.version)}`;
 
   let path = root;
   if (gvr.namespaced && opts.namespace && !opts.allNamespaces) {
+    assertPathValue("namespace", opts.namespace);
     path += `/namespaces/${encodeURIComponent(opts.namespace)}`;
   }
-  path += `/${resource}`;
-  if (opts.name) path += `/${encodeURIComponent(opts.name)}`;
-  if (opts.subresource) path += `/${opts.subresource}`;
+  path += `/${encodeURIComponent(resource)}`;
+  if (opts.name) {
+    assertPathValue("name", opts.name);
+    path += `/${encodeURIComponent(opts.name)}`;
+  }
+  if (opts.subresource) {
+    assertResource(opts.subresource);
+    path += `/${encodeURIComponent(opts.subresource)}`;
+  }
   return path;
 }
 
@@ -204,7 +250,15 @@ export function projectObject(resource: string, item: any): Record<string, unkno
     };
   }
 
-  if (resource === "secrets" || resource === "configmaps") {
+  if (resource === "secrets" || item.kind === "Secret") {
+    return {
+      ...base,
+      type: item.type,
+      keys: Object.keys(item.data ?? {}),
+    };
+  }
+
+  if (resource === "configmaps") {
     return {
       ...base,
       type: item.type,
@@ -257,7 +311,13 @@ export function projectItems(resource: string, items: any[]): Record<string, unk
 
 // Secret 默认脱敏，只回 key 名
 export function maskSecret(secret: any): any {
-  if (!secret?.data) return secret;
-  const keys = Object.keys(secret.data);
-  return { ...secret, data: Object.fromEntries(keys.map((k) => [k, "<masked>"])) };
+  if (!secret || typeof secret !== "object") return secret;
+  const out: any = { ...secret };
+  for (const field of ["data", "stringData"]) {
+    const value = out[field];
+    if (value && typeof value === "object") {
+      out[field] = Object.fromEntries(Object.keys(value).map((k) => [k, "<masked>"]));
+    }
+  }
+  return out;
 }

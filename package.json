@@ -1,6 +1,6 @@
 {
   "name": "@yuanwangshijie/kuboard-mcp",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "MCP server for Kuboard v3：通过 /k8s-api 代理，一个进程接入多个 Kuboard 实例与多个 Kubernetes 集群",
   "type": "module",
   "bin": {

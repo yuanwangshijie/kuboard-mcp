@@ -168,7 +168,8 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
         const target = registry.resolve(cluster);
         const path = apiPath(target.cluster, resource, { namespace, name, group, version });
         const data = await target.client.api<any>(path);
-        const value = resource === "secrets" && !cfg.allowSecretRead ? maskSecret(data) : data;
+        const isSecret = resource === "secrets" || data?.kind === "Secret";
+        const value = isSecret && !cfg.allowSecretRead ? maskSecret(data) : data;
         return json(value);
       } catch (error) {
         return text(`获取资源失败：${errorMessage(error)}`);

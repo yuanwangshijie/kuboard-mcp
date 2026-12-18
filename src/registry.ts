@@ -37,6 +37,15 @@ export class Registry {
   }
 
   private build(entry: Entry, cluster: string): Target {
+    if (
+      !cluster ||
+      cluster === "." ||
+      cluster === ".." ||
+      cluster.includes("..") ||
+      /[/\\?#%\u0000-\u001f]/.test(cluster)
+    ) {
+      throw new Error(`非法的集群标识 "${cluster}"`);
+    }
     return {
       kuboard: entry.cfg.name,
       cluster,
