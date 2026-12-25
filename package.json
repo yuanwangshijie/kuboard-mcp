@@ -35,6 +35,14 @@
     "ai"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuanwangshijie/kuboard-mcp.git"
+  },
+  "homepage": "https://github.com/yuanwangshijie/kuboard-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/yuanwangshijie/kuboard-mcp/issues"
+  },
   "engines": {
     "node": ">=18.17"
   }
