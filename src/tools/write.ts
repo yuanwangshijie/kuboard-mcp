@@ -112,10 +112,20 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
       try {
         guardWrite(cfg, "更新镜像");
         const target = registry.resolve(cluster);
-        await target.client.api(apiPath(target.cluster, kind, { namespace, name }), {
+        const resourcePath = apiPath(target.cluster, kind, { namespace, name });
+        const workload = await target.client.api<any>(resourcePath);
+        const containers = Array.isArray(workload?.spec?.template?.spec?.containers)
+          ? workload.spec.template.spec.containers
+          : [];
+        if (!containers.some((item: any) => item?.name === container)) {
+          const names = containers.map((item: any) => String(item?.name ?? "")).filter(Boolean);
+          throw new Error(`容器 "${container}" 不存在。现有容器：${names.join(", ") || "无"}`);
+        }
+        await target.client.api(resourcePath, {
           method: "PATCH",
           headers: STRATEGIC_PATCH_HEADERS,
           body: JSON.stringify({
+            metadata: { resourceVersion: workload.metadata?.resourceVersion },
             spec: { template: { spec: { containers: [{ name: container, image }] } } },
           }),
         });

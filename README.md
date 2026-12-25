@@ -99,7 +99,7 @@ npx -y @yuanwangshijie/kuboard-mcp doctor
 |---|---|---|
 | `KUBOARD_<名称>_URL` | 是 | Kuboard **后端**根地址。`/kubernetes` 只是前端路由，不要拼进去 |
 | `KUBOARD_<名称>_USERNAME` / `_PASSWORD` | 是 | 内建用户库账号；也可用 `_TOKEN` 直接给已有登录 Cookie |
-| `KUBOARD_<名称>_CLUSTERS` | 否 | 该实例下的集群 ID，逗号分隔；省略则每次调用都要显式传 `cluster` |
+| `KUBOARD_<名称>_CLUSTERS` | 否 | 该实例允许访问的集群 ID，逗号分隔；配置后只允许列表内集群，省略则不限制访问范围 |
 
 名称规则：
 
@@ -147,7 +147,7 @@ npx -y @yuanwangshijie/kuboard-mcp doctor
 |---|---|
 | `k8s_list_clusters` | 列出已接入的 Kuboard 与集群 |
 | `k8s_list_namespaces` | 命名空间列表 |
-| `k8s_list_resources` | 按类型列资源，返回精简字段，省略 namespace 即全命名空间；`resource=events` 按时间倒序并支持 `kind` 过滤；省略 `resource` 列出支持的资源类型（含 CRD 的 group/version） |
+| `k8s_list_resources` | 按类型列资源，返回精简字段和 `continueToken`；省略 namespace 即全命名空间；`resource=events` 按时间倒序并支持 `kind` 过滤；省略 `resource` 列出支持的资源类型（含 CRD 的 group/version） |
 | `k8s_get_resource` | 单个对象完整 JSON（Secret 默认脱敏） |
 | `k8s_pod_logs` | 容器日志，支持 `previous` 取崩溃前日志 |
 | `k8s_top` | 节点 / Pod 实时用量 |
@@ -168,7 +168,7 @@ MCP 拿到的是你 Kuboard 账号的权限，`/k8s-api` 底层用的是 Kuboard
 
 - 给 MCP 单独建一个**只读角色**的 Kuboard 账号，不要共用 admin
 - 写操作默认不注册；确需开启时配 `MCP_ALLOW_WRITE=true`（管理员级别，所有写操作自动允许），请提醒使用者该模式下 AI 可直接调整副本数、重启工作负载、更新镜像
-- Secret 默认脱敏为 `<masked>`，除非显式设置 `MCP_ALLOW_SECRET_READ=true`
+- Secret 的 `data`、`stringData` 以及 `last-applied-configuration` 内的对应字段默认脱敏为 `<masked>`，除非显式设置 `MCP_ALLOW_SECRET_READ=true`
 
 ## 实现要点
 

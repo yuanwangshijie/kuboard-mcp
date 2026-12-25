@@ -79,12 +79,13 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
         fieldSelector: z.string().optional().describe("字段选择器，如 spec.nodeName=node1；events 可传 involvedObject.name=xxx"),
         kind: z.string().optional().describe("仅 resource=events：按涉及对象类型过滤，如 Pod / Deployment"),
         limit: z.number().int().min(1).max(500).optional().describe("返回条数上限，默认 50"),
+        continueToken: z.string().optional().describe("上次结果返回的 continueToken，用于继续读取下一页"),
         group: z.string().optional().describe("自定义资源的 API 组，如 argoproj.io"),
         version: z.string().optional().describe("自定义资源的版本，如 v1alpha1"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ resource, cluster, namespace, labelSelector, fieldSelector, kind, limit, group, version }) => {
+    async ({ resource, cluster, namespace, labelSelector, fieldSelector, kind, limit, continueToken, group, version }) => {
       try {
         const target = registry.resolve(cluster);
 
@@ -117,28 +118,54 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
           return json({ cluster: target.label, known: Object.keys(RESOURCES), builtin, custom });
         }
 
-        const path =
-          apiPath(target.cluster, resource, { namespace, allNamespaces: !namespace, group, version }) +
-          qs({ labelSelector, fieldSelector });
-        const data = await target.client.api<any>(path);
-        let rawItems: any[] = data.items ?? [];
+        const resourcePath = apiPath(target.cluster, resource, { namespace, allNamespaces: !namespace, group, version });
+        const max = limit ?? cfg.maxListItems;
         if (resource === "events") {
-          if (kind) rawItems = rawItems.filter((item) => item.involvedObject?.kind === kind);
-          rawItems.sort((a, b) => {
+          const compare = (a: any, b: any) => {
             const at = new Date(a.lastTimestamp ?? a.metadata?.creationTimestamp ?? 0).getTime();
             const bt = new Date(b.lastTimestamp ?? b.metadata?.creationTimestamp ?? 0).getTime();
             return bt - at;
+          };
+          let selected: any[] = [];
+          let token = continueToken;
+          let total = 0;
+          do {
+            const page = await target.client.api<any>(
+              resourcePath + qs({ labelSelector, fieldSelector, limit: "500", continue: token }),
+            );
+            const pageItems = (page.items ?? []).filter((item: any) => !kind || item.involvedObject?.kind === kind);
+            total += pageItems.length;
+            selected = [...selected, ...pageItems].sort(compare).slice(0, max);
+            token = page.metadata?.continue || undefined;
+          } while (token);
+          const items = projectItems(resource, selected);
+          return json({
+            cluster: target.label,
+            resource,
+            namespace: namespace ?? "(all)",
+            total,
+            returned: items.length,
+            truncated: total > items.length,
+            items,
           });
         }
-        const max = limit ?? cfg.maxListItems;
+        const page = await target.client.api<any>(
+          resourcePath + qs({ labelSelector, fieldSelector, limit: String(max), continue: continueToken }),
+        );
+        const rawItems: any[] = page.items ?? [];
         const items = projectItems(resource, rawItems.slice(0, max));
+        const nextToken = page.metadata?.continue || undefined;
+        const remainingRaw = page.metadata?.remainingItemCount;
+        const remaining = typeof remainingRaw === "number" ? remainingRaw : undefined;
         return json({
           cluster: target.label,
           resource,
           namespace: namespace ?? "(all)",
-          total: rawItems.length,
+          total: remaining === undefined ? items.length : items.length + remaining,
+          totalKnown: remaining !== undefined || !nextToken,
           returned: items.length,
-          truncated: rawItems.length > items.length,
+          truncated: Boolean(nextToken),
+          continueToken: nextToken,
           items,
         });
       } catch (error) {

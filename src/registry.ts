@@ -46,6 +46,11 @@ export class Registry {
     ) {
       throw new Error(`非法的集群标识 "${cluster}"`);
     }
+    if (entry.cfg.clusters?.length && !entry.cfg.clusters.includes(cluster)) {
+      throw new Error(
+        `集群 "${cluster}" 不在 ${entry.cfg.name} 的允许列表中。已允许：${entry.cfg.clusters.join(", ")}`,
+      );
+    }
     return {
       kuboard: entry.cfg.name,
       cluster,

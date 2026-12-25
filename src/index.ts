@@ -26,7 +26,7 @@ async function main(): Promise<void> {
   const server = new McpServer({ name: "kuboard", version: "0.2.0" }, { instructions: INSTRUCTIONS });
   registerTools(server, registry, cfg);
 
-  await server.connect(new StdioServerTransport());
+  await server.connect(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 16 * 1024 * 1024 }));
   log(
     `ready -> ${cfg.kuboard.map((k) => `${k.name}:${k.url}`).join(", ")} write=${cfg.allowWrite ? "on" : "off"}`,
   );

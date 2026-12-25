@@ -319,5 +319,27 @@ export function maskSecret(secret: any): any {
       out[field] = Object.fromEntries(Object.keys(value).map((k) => [k, "<masked>"]));
     }
   }
+  const annotations = out.metadata?.annotations;
+  const lastAppliedKey = "kubectl.kubernetes.io/last-applied-configuration";
+  if (annotations && typeof annotations === "object" && lastAppliedKey in annotations) {
+    const next = { ...annotations };
+    try {
+      const applied = JSON.parse(next[lastAppliedKey]);
+      if (applied && typeof applied === "object") {
+        for (const field of ["data", "stringData"]) {
+          const value = applied[field];
+          if (value && typeof value === "object") {
+            applied[field] = Object.fromEntries(Object.keys(value).map((k) => [k, "<masked>"]));
+          }
+        }
+        next[lastAppliedKey] = JSON.stringify(applied);
+      } else {
+        delete next[lastAppliedKey];
+      }
+    } catch {
+      delete next[lastAppliedKey];
+    }
+    out.metadata = { ...out.metadata, annotations: next };
+  }
   return out;
 }

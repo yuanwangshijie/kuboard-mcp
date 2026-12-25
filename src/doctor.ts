@@ -82,7 +82,7 @@ export async function runDoctor(): Promise<void> {
     }
 
     if (item.clusters.length === 0) {
-      line("集群", "未配置 clusters，只能通过显式传 cluster 使用");
+      line("集群", "未配置 clusters，不限制访问范围，可显式传 cluster");
     }
     for (const cluster of item.clusters) {
       if (item.clusters.length > 1) console.log(`  -- 集群 ${cluster}`);
